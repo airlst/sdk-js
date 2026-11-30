@@ -158,10 +158,22 @@ const { data } = await new Guest('event-uuid').createCompanion('guest-code', {
 
 #### Update existing guest
 
+`status` is required on every update. To change other fields only, send the
+guest's current status back. Extended fields are merged key by key: keys you
+leave out keep their stored values.
+
 ```javascript
 import { Guest } from '@airlst/sdk'
 
 const { data } = await new Guest('event-uuid').update('guest-code', { status: 'confirmed' })
+
+// Change one extended field, keep the status and send no automated email
+const { data: { guest } } = await new Guest('event-uuid').get('guest-code')
+await new Guest('event-uuid').update('guest-code', {
+  status: guest.status,
+  extended_fields: { dietary_requirements: 'vegan' },
+  send_automated_email: false,
+})
 ```
 
 #### Update multiple guests
