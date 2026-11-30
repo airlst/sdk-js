@@ -344,8 +344,23 @@ export interface CreateNestedCompanionBodyInterface
   contact_code?: string
 }
 
+// PUT /events/{event}/guests/{code}. The API requires `status` on every update
+// and answers 422 without it: to change other fields only, read the guest with
+// get() and send its current status back. Extended fields are merged key by key,
+// so keys left out keep their stored values.
 export interface UpdateBodyInterface {
   status: string
+  extended_fields?: object
+  contact?: ContactInterface
+  booking?: BookingInterface
+  guest_group_id?: string | null
+  max_companions?: number
+  max_recommendations?: number
+  marketing_opt_in?: boolean
+  // The API defaults it to true; false sends no automated email for this update.
+  send_automated_email?: boolean
+  // Validation errors come back keyed by field path (e.g. `extended_fields.x`).
+  with_raw_error_messages?: boolean
 }
 
 export interface UpdateGuestsBodyInterface {

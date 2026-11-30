@@ -150,12 +150,16 @@ test('createCompanion()', async () => {
 })
 
 test('update()', async () => {
-  guest.update('guest-code', { a: 'b' })
+  guest.update('guest-code', {
+    status: 'confirmed',
+    extended_fields: { tree_design: 'x' },
+    send_automated_email: false,
+  })
 
   expect(apiMock).toHaveBeenCalledTimes(1)
   expect(apiMock).toHaveBeenCalledWith('/events/event-uuid/guests/guest-code', {
     method: 'put',
-    body: '{"a":"b"}',
+    body: '{"status":"confirmed","extended_fields":{"tree_design":"x"},"send_automated_email":false}',
   })
 })
 
