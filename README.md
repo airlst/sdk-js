@@ -589,6 +589,53 @@ const { data } = await new Bookable('event-uuid').bulkDeleteOrderLineItems('orde
 console.log(data.deleted_count, data.deleted_line_item_ids)
 ```
 
+#### Cancel paid order lines and issue a cancellation invoice
+
+Needs the company module `refunds` and an API key user with the permission `payment:order:update`. With the module, `getOrder()` also returns `refund_state`, `refundable`, `refund_methods`, `refunds`, `refund_without_document` and `documents`, and each line item returns `cancelled_quantity`, `refundable_quantity` and `refundable_amount_in_minor_unit`. Without the module these fields are absent.
+
+Each line must send the full open gross amount of its quantity (`refundable_amount_in_minor_unit` for the whole `refundable_quantity`). A partial amount is refused with 422. `method` must be one of `refund_methods`. The call resolves with the cancellation invoice: an order of type `refund` with negative totals and lines.
+
+Pass an idempotency key as the third argument to repeat the call safely after a timeout. A repeat with the same key for the same order resolves with the first cancellation invoice and cancels nothing.
+
+```javascript
+import { Bookable } from '@airlst/sdk'
+
+const bookable = new Bookable('event-uuid')
+const { data: order } = await bookable.getOrder('order-uuid')
+const line = order.line_items[0]
+
+const { data: cancellationInvoice } = await bookable.cancelOrderLines(
+  'order-uuid',
+  {
+    method: 'own_transfer', // 'provider' | 'own_transfer' | 'outside_airlst'
+    lines: [
+      {
+        line_item_id: line.id,
+        quantity: line.refundable_quantity,
+        amount_in_minor_unit: line.refundable_amount_in_minor_unit,
+      },
+    ],
+    notify_guest: true,
+  },
+  'cancel-order-1234-attempt-1',
+)
+
+console.log(cancellationInvoice.invoice_number, cancellationInvoice.referenced_invoice_number)
+```
+
+#### Download the invoice or a cancellation invoice of an order as PDF
+
+Needs the company module `refunds` and an API key user with the permission `payment:invoice:download`. Read the document ids from `documents` in `getOrder()`. The call throws the response with status 409 while the PDF renders: retry after a short wait.
+
+```javascript
+import { Bookable } from '@airlst/sdk'
+
+const bookable = new Bookable('event-uuid')
+const { data: order } = await bookable.getOrder('order-uuid')
+
+const pdf = await bookable.downloadOrderDocument('order-uuid', order.documents[0].id) // Blob
+```
+
 #### Bulk-assign an add-on to many guests
 
 Assigns a single add-on selection to many guests at once. Processing is asynchronous, so the call resolves with no content once the batch has been queued.
