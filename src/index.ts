@@ -5,7 +5,7 @@ import { Guest } from './resources/Guest'
 import { GuestManager } from './resources/GuestManager'
 import { GuestGroup } from './resources/GuestGroup'
 import { Contact } from './resources/Contact'
-import { Bookable } from './resources/Bookable'
+import { Bookable, CancelOrderLinesInterface } from './resources/Bookable'
 import {
   SecureLogin,
   IssueLoginCodeResponseInterface,
@@ -18,6 +18,13 @@ import {
   QuotaIncreaseRequestInterface,
   OrderInterface,
   OrderLineItemInterface,
+  OrderDocumentInterface,
+  RefundInterface,
+  RefundMethodType,
+  RefundStateType,
+  RefundStatusType,
+  OrderTypeType,
+  OrderStatusType,
   GuestsImportInterface,
   ImportableFieldInterface,
   GuessImportFieldsResponseInterface,
@@ -42,6 +49,14 @@ export {
   QuotaIncreaseRequestInterface,
   OrderInterface,
   OrderLineItemInterface,
+  OrderDocumentInterface,
+  RefundInterface,
+  RefundMethodType,
+  RefundStateType,
+  RefundStatusType,
+  OrderTypeType,
+  OrderStatusType,
+  CancelOrderLinesInterface,
   GuestsImportInterface,
   ImportableFieldInterface,
   GuessImportFieldsResponseInterface,

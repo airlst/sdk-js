@@ -4,6 +4,7 @@ import {
   BookableGroupInterface,
   CarBookableInterface,
   OrderInterface,
+  RefundMethodType,
   ReservationInterface,
 } from '../interfaces'
 
@@ -130,6 +131,57 @@ export const Bookable = class {
         body: JSON.stringify(body),
       },
     )
+  }
+
+  /**
+   * Cancels paid order lines and issues a cancellation invoice with its own number. Resolves with
+   * that cancellation invoice: an order of type `refund` with negative totals and lines.
+   *
+   * Needs the `refunds` module (400 without it) and an API key user with the permission
+   * `payment:order:update` (403 without it). Read the open quantities and amounts from
+   * `getOrder()` first: each line must send the full open amount of its quantity (422 otherwise).
+   *
+   * Pass `idempotencyKey` (at most 100 characters) to repeat the call safely after a timeout. A
+   * repeat with the same key for the same order resolves with the first cancellation invoice and
+   * cancels nothing, also when the body differs (AIRLST-5997).
+   */
+  public async cancelOrderLines(
+    orderUuid: string,
+    body: CancelOrderLinesInterface,
+    idempotencyKey?: string,
+  ): Promise<CancelOrderLinesResponseInterface> {
+    return await Api.sendRequest(
+      `/events/${this.eventId}/bookables/orders/${orderUuid}/cancellations`,
+      {
+        method: 'post',
+        body: JSON.stringify(body),
+        ...(idempotencyKey === undefined
+          ? {}
+          : { headers: { 'Idempotency-Key': idempotencyKey } }),
+      },
+    )
+  }
+
+  /**
+   * Downloads the PDF of the invoice or of a cancellation invoice of an order. Read the document
+   * ids from `documents` in `getOrder()`.
+   *
+   * Needs the `refunds` module (400 without it) and an API key user with the permission
+   * `payment:invoice:download` (403 without it). Throws the response with status 409 while the PDF
+   * renders: retry after a short wait (AIRLST-5997).
+   */
+  public async downloadOrderDocument(
+    orderUuid: string,
+    documentUuid: string,
+  ): Promise<Blob> {
+    const response = await Api.sendRawRequest(
+      `/events/${this.eventId}/bookables/orders/${orderUuid}/documents/${documentUuid}`,
+      {
+        headers: { accept: 'application/pdf' },
+      },
+    )
+
+    return await response.blob()
   }
 
   public async assignBookables(body: AssignBookablesInterface): Promise<void> {
@@ -320,6 +372,48 @@ interface BulkDeleteOrderLineItemsResponseInterface {
     /** Number of entries in `deleted_line_item_ids`. */
     deleted_count: number
   }
+}
+
+export interface CancelOrderLinesInterface {
+  /** How the money goes back. Must be one of `refund_methods` in `getOrder()`. */
+  method: RefundMethodType
+  /** The lines to cancel, at least one. Each line of the order appears once. */
+  lines: Array<{
+    /** The `id` of a line in `getOrder()`. */
+    line_item_id: string
+    /** The quantity to cancel, at least 1, at most the line's `refundable_quantity`. */
+    quantity: number
+    /**
+     * The full open gross amount of `quantity`, in minor units of the order currency. For the whole
+     * `refundable_quantity` this is the line's `refundable_amount_in_minor_unit`. A partial amount
+     * is refused with 422.
+     */
+    amount_in_minor_unit: number
+    /**
+     * The reservations (holders) to release. May leave out a quantity that a guest cancel released
+     * already.
+     */
+    reservation_ids?: Array<string>
+    /** Limits the holders to one guest. */
+    guest_id?: string | null
+  }>
+  /**
+   * Declines the guests whose tickets the cancellation cancels, as a status change in the Suite
+   * does (no status email). A guest whose add-on alone is cancelled is not declined. Default false.
+   */
+  decline_guests?: boolean
+  /** Sends the cancellation invoice to the guest by email. Default false. */
+  notify_guest?: boolean
+  /**
+   * `refund_without_document.id` from `getOrder()`, to link that refund to this cancellation.
+   * Requires the method `outside_airlst`.
+   */
+  external_refund_row_id?: string | null
+}
+
+interface CancelOrderLinesResponseInterface {
+  /** The cancellation invoice: an order of type `refund` with negative totals and lines. */
+  data: OrderInterface
 }
 
 interface AssignBookablesInterface {

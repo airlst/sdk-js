@@ -24,21 +24,35 @@ export const Api = class {
     }
   }
 
-  public static async sendRequest<T = ResponseInterface>(
+  /**
+   * Sends the request and returns the raw response, for a body that is not JSON (a PDF, for
+   * example). The headers of `options` are added to the default headers, so a caller can send an
+   * extra header without losing the API key. Throws the response when the status is not 2xx.
+   */
+  public static async sendRawRequest(
     uri: string,
     options?: RequestInit,
-  ): Promise<T> {
+  ): Promise<Response> {
     const response = await fetch(this.BASE_URL + uri, {
+      ...options,
       headers: {
         ...Api.getRequestHeaders(),
-        ...options?.headers,
+        ...(options?.headers as Record<string, string> | undefined),
       },
-      ...options,
     } as RequestInit)
 
     if (!response.ok) {
       throw response
     }
+
+    return response
+  }
+
+  public static async sendRequest<T = ResponseInterface>(
+    uri: string,
+    options?: RequestInit,
+  ): Promise<T> {
+    const response = await Api.sendRawRequest(uri, options)
 
     try {
       return await response.json()
