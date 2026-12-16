@@ -102,3 +102,54 @@ test('sendRawRequest() throws the response when the status is not 2xx', async ()
     status: 409,
   })
 })
+
+test('sendRawRequest() merges a Headers instance into the default headers', async () => {
+  Api.setApiKey('abc')
+
+  fetch.mockResponse('{}')
+  await Api.sendRawRequest('/whatever', {
+    headers: new Headers({ 'Idempotency-Key': 'key-1' }),
+  })
+
+  const request = fetch.requests()[0]
+  expect(request.headers.get('idempotency-key')).toEqual('key-1')
+  expect(request.headers.get('x-api-key')).toEqual('abc')
+  expect(request.headers.get('accept')).toEqual('application/json')
+})
+
+test('sendRawRequest() merges a tuple array into the default headers', async () => {
+  Api.setApiKey('abc')
+
+  fetch.mockResponse('{}')
+  await Api.sendRawRequest('/whatever', {
+    headers: [['Idempotency-Key', 'key-1']],
+  })
+
+  const request = fetch.requests()[0]
+  expect(request.headers.get('idempotency-key')).toEqual('key-1')
+  expect(request.headers.get('x-api-key')).toEqual('abc')
+})
+
+test('sendRawRequest() replaces a default header that the caller sends capitalised', async () => {
+  Api.setApiKey('abc')
+
+  fetch.mockResponse('%PDF-1.7')
+  await Api.sendRawRequest('/document', {
+    headers: { Accept: 'application/pdf' },
+  })
+
+  const request = fetch.requests()[0]
+  expect(request.headers.get('accept')).toEqual('application/pdf')
+  expect(request.headers.get('x-api-key')).toEqual('abc')
+})
+
+test('sendRequest() calls sendRawRequest() on its own class', async () => {
+  const Custom = class extends Api {
+    public static BASE_URL = 'https://custom.example/api'
+  }
+
+  fetch.mockResponse(JSON.stringify({ data: {} }))
+  await Custom.sendRequest('/whatever')
+
+  expect(fetch.requests()[0].url).toEqual('https://custom.example/api/whatever')
+})
