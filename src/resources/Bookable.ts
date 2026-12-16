@@ -143,7 +143,9 @@ export const Bookable = class {
    *
    * Pass `idempotencyKey` (at most 100 characters) to repeat the call safely after a timeout. A
    * repeat with the same key for the same order resolves with the first cancellation invoice and
-   * cancels nothing, also when the body differs (AIRLST-5997).
+   * cancels nothing, also when the body differs. Use a new key for each cancellation, and reuse a
+   * key only to retry the same cancellation. Without a key, or with an empty key, the call has no
+   * replay protection: a retry can cancel again (AIRLST-5997).
    */
   public async cancelOrderLines(
     orderUuid: string,
@@ -166,9 +168,13 @@ export const Bookable = class {
    * Downloads the PDF of the invoice or of a cancellation invoice of an order. Read the document
    * ids from `documents` in `getOrder()`.
    *
-   * Needs the `refunds` module (400 without it) and an API key user with the permission
-   * `payment:invoice:download` (403 without it). Throws the response with status 409 while the PDF
-   * renders: retry after a short wait (AIRLST-5997).
+   * Needs an API key user with the permission `payment:invoice:download` (403 without it). Needs
+   * the `refunds` module, except for a purchase on invoice: its documents are available also
+   * without the module. Other orders without the module get 400.
+   *
+   * Throws the response with status 404 when the document does not belong to the order or is not
+   * issued yet. Throws the response with status 409 while the PDF renders: retry after a short
+   * wait (AIRLST-5997).
    */
   public async downloadOrderDocument(
     orderUuid: string,

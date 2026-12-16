@@ -593,11 +593,11 @@ console.log(data.deleted_count, data.deleted_line_item_ids)
 
 #### Cancel paid order lines and issue a cancellation invoice
 
-Needs the company module `refunds` and an API key user with the permission `payment:order:update`. With the module, `getOrder()` also returns `refund_state`, `refundable`, `refund_methods`, `refunds`, `refund_without_document` and `documents`, and each line item returns `cancelled_quantity`, `refundable_quantity` and `refundable_amount_in_minor_unit`. Without the module these fields are absent.
+Needs the company module `refunds` and an API key user with the permission `payment:order:update`. With the module, `getOrder()` also returns `refund_state`, `refundable`, `refund_methods`, `refunds`, `refund_without_document` and `documents`, and each line item returns `cancelled_quantity`, `released_uncancelled_quantity`, `refundable_quantity` and `refundable_amount_in_minor_unit`. Without the module these fields are absent, except `documents` for a purchase on invoice.
 
 Each line must send the full open gross amount of its quantity (`refundable_amount_in_minor_unit` for the whole `refundable_quantity`). A partial amount is refused with 422. `method` must be one of `refund_methods`. The call resolves with the cancellation invoice: an order of type `refund` with negative totals and lines.
 
-Pass an idempotency key as the third argument to repeat the call safely after a timeout. A repeat with the same key for the same order resolves with the first cancellation invoice and cancels nothing.
+Pass an idempotency key as the third argument to repeat the call safely after a timeout. A repeat with the same key for the same order resolves with the first cancellation invoice and cancels nothing, also when the body differs. Use a new key for each cancellation. Reuse a key only to retry the same cancellation. Without a key, or with an empty key, the call has no replay protection: a retry can cancel again.
 
 ```javascript
 import { Bookable } from '@airlst/sdk'
@@ -627,7 +627,7 @@ console.log(cancellationInvoice.invoice_number, cancellationInvoice.referenced_i
 
 #### Download the invoice or a cancellation invoice of an order as PDF
 
-Needs the company module `refunds` and an API key user with the permission `payment:invoice:download`. Read the document ids from `documents` in `getOrder()`. The call throws the response with status 409 while the PDF renders: retry after a short wait.
+Needs an API key user with the permission `payment:invoice:download`. Needs the company module `refunds`, except for a purchase on invoice: its documents are available also without the module. Other orders without the module get status 400. Read the document ids from `documents` in `getOrder()`. The call throws the response with status 404 when the document does not belong to the order or is not issued yet. It throws the response with status 409 while the PDF renders: retry after a short wait.
 
 ```javascript
 import { Bookable } from '@airlst/sdk'
