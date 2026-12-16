@@ -161,25 +161,71 @@ export interface ReservationInterface {
   bookable: CarBookableInterface
 }
 
+/**
+ * An order as the core `OrderResource` sends it. `createOrder()`, `listOrders()`, `getOrder()` and
+ * `cancelOrderLines()` all return this shape. The endpoints load different relations, so some
+ * fields come only from some endpoints: each such field names its endpoints.
+ */
 export interface OrderInterface {
   id: string
-  status: string
+  order_status: OrderStatusType
   /** `refund` marks a cancellation invoice: negative totals and negative line quantities. */
   order_type: OrderTypeType
-  order_status: OrderStatusType
+  checkout_mode: CheckoutModeType
+  billing_company_name: string | null
+  billing_vat_number: string | null
+  billing_full_name: string
+  billing_first_name: string | null
+  billing_last_name: string | null
+  billing_address: string | null
+  billing_city: string | null
+  billing_zip: string | null
+  billing_country: string | null
+  billing_phone: string | null
+  billing_email: string | null
+  total_net_price_in_minor_unit: number
+  /** `total_net_price_in_minor_unit` / 100. The same holds for the other prices without a unit. */
+  total_net_price: number
+  total_gross_price_in_minor_unit: number
+  total_gross_price: number
+  total_vat_in_minor_unit: number
+  total_vat: number
+  application_fee_in_minor_unit: number
+  application_fee: number
+  promo_code_id: string | null
+  promo_discount_in_minor_unit: number
+  promo_discount: number
+  /** Only from `getOrder()`, and only when the order has a promo code. */
+  promo_code?: {
+    code: string
+    discount_type: 'percentage' | 'fixed'
+    /** A percentage or an amount, depending on `discount_type`. */
+    discount_value: number
+  }
   /** ISO 4217 code of the order, e.g. `EUR`. */
   currency: string
+  order_number: string | null
+  /** A translated label of the payment method, or null when the order has no payment yet. */
+  payment_method: string | null
+  /** A translated label of the payment status. */
+  payment_status: string
   /** The invoice number, or the cancellation invoice number on an order of type `refund`. */
   invoice_number: string | null
   /** On an order of type `refund`: the invoice that this cancellation invoice cancels. */
   referenced_invoice_number: string | null
-  total_net_price_in_minor_unit: number
-  total_gross_price_in_minor_unit: number
-  total_vat_in_minor_unit: number
+  /** The bank transfer or invoice payment details of an unpaid order. Null otherwise. */
+  bank_transfer_instructions: Record<string, unknown> | null
+  created_at: string | null
+  updated_at: string | null
+  expires_at: string | null
   line_items: Array<OrderLineItemInterface>
-  reservations: Array<ReservationInterface>
-  created_at: string
-  updated_at: string
+  /** Not from `cancelOrderLines()`. */
+  booking?: OrderBookingInterface
+  /** Always from `getOrder()`. The other endpoints can leave it out. */
+  payments?: Array<OrderPaymentInterface>
+  has_promo_codes: boolean
+  /** Only for a completed order of a ticket purchase: the guests of the tickets. */
+  ticket_guests?: Array<Record<string, unknown>>
   /**
    * The fields below come only from `getOrder()`, only for an order of type `order`, and only when
    * the company has the `refunds` module. Without the module they are absent (AIRLST-5997).
@@ -202,8 +248,31 @@ export interface OrderInterface {
     id: string
     amount_in_minor_unit: number
   } | null
-  /** The invoice, then the cancellation invoices. Download one with `downloadOrderDocument()`. */
+  /**
+   * The invoice, then the cancellation invoices. Download one with `downloadOrderDocument()`. Only
+   * from `getOrder()`, and only for an order of type `order`: with the `refunds` module, or without
+   * it for a purchase on invoice.
+   */
   documents?: Array<OrderDocumentInterface>
+}
+
+export type CheckoutModeType = 'registration' | 'ticket_purchase'
+
+export interface OrderBookingInterface {
+  id: string
+  extended_fields: Record<string, unknown> | null
+  created_at: string | null
+  updated_at: string | null
+  /** Only from `getOrder()`. */
+  guests?: Array<Record<string, unknown>>
+}
+
+export interface OrderPaymentInterface {
+  id: string
+  paid_at: string | null
+  canceled_at: string | null
+  expired_at: string | null
+  failed_at: string | null
 }
 
 export type OrderTypeType = 'order' | 'refund'
@@ -264,11 +333,38 @@ export interface OrderDocumentInterface {
 
 export interface OrderLineItemInterface {
   id: string
-  addon_id: string
-  guest_code: string
-  start_at: string | null
-  end_at: string | null
+  /** For example `addon`. */
+  product_type: string
+  /** The bookable (add-on) of the line. Null when the bookable no longer exists. */
+  bookable_id: string | null
+  /** In the request locale. */
+  name: string
+  description: string | null
+  extended_fields: Record<string, unknown> | null
+  /** Start of the booked window, an absolute UTC instant. Null for a FIXED add-on. */
+  option_from: string | null
+  /** End of the booked window, an absolute UTC instant. Null for a FIXED add-on. */
+  option_to: string | null
+  /** Negative on a line of a cancellation invoice. */
   quantity: number
+  /** A decimal string, e.g. `19.00`. */
+  vat_rate: string
+  unit_net_price_in_minor_unit: number
+  unit_net_price: number
+  unit_gross_price_in_minor_unit: number
+  unit_gross_price: number
+  unit_vat_in_minor_unit: number
+  unit_vat: number
+  total_net_price_in_minor_unit: number
+  total_net_price: number
+  total_gross_price_in_minor_unit: number
+  total_gross_price: number
+  total_vat_in_minor_unit: number
+  total_vat: number
+  created_at: string | null
+  updated_at: string | null
+  /** The reservations that hold the line. Not from `cancelOrderLines()`. */
+  bookable_reservations?: Array<OrderLineReservationInterface>
   /**
    * The fields below come only from `getOrder()` with the `refunds` module (AIRLST-5997).
    *
@@ -284,6 +380,20 @@ export interface OrderLineItemInterface {
    * of the quantity must send the open amount of that part (see `cancelOrderLines()`).
    */
   refundable_amount_in_minor_unit?: number
+}
+
+export interface OrderLineReservationInterface {
+  id: string
+  starts_at: string | null
+  ends_at: string | null
+  extended_fields: Record<string, unknown> | null
+  quantity: number | null
+  product?: {
+    id: string | null
+    name: string | null
+    type: 'ticket' | 'addon' | 'unknown'
+    availability_type: string | null
+  }
 }
 
 export interface PriceInterface {

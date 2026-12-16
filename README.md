@@ -505,6 +505,8 @@ import { Bookable } from '@airlst/sdk'
 const { data } = await new Bookable('event-uuid').getOrder('order-uuid')
 ```
 
+`createOrder()`, `listOrders()`, `getOrder()` and `cancelOrderLines()` all return `OrderInterface`. Read the state of the order from `order_status`. The order has no top-level `reservations`: the reservations of a line are in `line_items[].bookable_reservations`. A line names its add-on with `bookable_id` and its window with `option_from` and `option_to`.
+
 #### Add add-on allocation line items to a carrier order
 
 Pass `line_items` to allocate any number of add-ons in one request. Entries are independent, so a
