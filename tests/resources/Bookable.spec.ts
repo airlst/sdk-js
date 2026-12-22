@@ -375,3 +375,137 @@ test('assignBookables() rejects on 422 validation error', async () => {
     },
   )
 })
+
+const cancellationBody = {
+  method: 'own_transfer' as const,
+  lines: [
+    {
+      line_item_id: 'line-item-uuid',
+      quantity: 1,
+      amount_in_minor_unit: 4900,
+      reservation_ids: ['reservation-uuid'],
+    },
+  ],
+  notify_guest: true,
+}
+
+test('cancelOrderLines()', async () => {
+  apiMock.mockResolvedValueOnce({
+    data: {
+      id: 'refund-order-uuid',
+      order_type: 'refund',
+      order_status: 'completed',
+      invoice_number: 'RE-000123-ST-1',
+      referenced_invoice_number: 'RE-000123',
+      total_gross_price_in_minor_unit: -4900,
+    },
+  })
+
+  const response = await bookable.cancelOrderLines(
+    'order-uuid',
+    cancellationBody,
+  )
+
+  expect(apiMock).toHaveBeenCalledTimes(1)
+  expect(apiMock).toHaveBeenCalledWith(
+    '/events/event-uuid/bookables/orders/order-uuid/cancellations',
+    {
+      method: 'post',
+      body: JSON.stringify(cancellationBody),
+    },
+  )
+  expect(response.data.order_type).toBe('refund')
+  expect(response.data.referenced_invoice_number).toBe('RE-000123')
+})
+
+test('cancelOrderLines() sends the idempotency key as a header', async () => {
+  await bookable.cancelOrderLines('order-uuid', cancellationBody, 'attempt-1')
+
+  expect(apiMock).toHaveBeenCalledTimes(1)
+  expect(apiMock).toHaveBeenCalledWith(
+    '/events/event-uuid/bookables/orders/order-uuid/cancellations',
+    {
+      method: 'post',
+      body: JSON.stringify(cancellationBody),
+      headers: { 'Idempotency-Key': 'attempt-1' },
+    },
+  )
+})
+
+test('cancelOrderLines() rejects on 422 validation error', async () => {
+  const response = new Response('{}', { status: 422 })
+  apiMock.mockRejectedValueOnce(response)
+
+  await expect(
+    bookable.cancelOrderLines('order-uuid', cancellationBody),
+  ).rejects.toBe(response)
+})
+
+test('getOrder() exposes the refund fields of the refunds module', async () => {
+  apiMock.mockResolvedValueOnce({
+    data: {
+      id: 'order-uuid',
+      order_type: 'order',
+      refund_state: 'partial',
+      refundable: true,
+      refund_methods: ['provider', 'outside_airlst', 'own_transfer'],
+      refunds: [{ id: 'refund-uuid', method: 'provider', status: 'refunded' }],
+      refund_without_document: null,
+      documents: [
+        {
+          id: 'order-uuid',
+          type: 'invoice',
+          number: 'RE-000123',
+          download_url: 'https://airlst.app/api/document',
+        },
+      ],
+      line_items: [
+        {
+          id: 'line-item-uuid',
+          quantity: 2,
+          cancelled_quantity: 1,
+          refundable_quantity: 1,
+          refundable_amount_in_minor_unit: 4900,
+        },
+      ],
+    },
+  })
+
+  const { data } = await bookable.getOrder('order-uuid')
+
+  expect(data.refund_state).toBe('partial')
+  expect(data.refund_methods).toContain('own_transfer')
+  expect(data.documents?.[0].type).toBe('invoice')
+  expect(data.line_items[0].refundable_amount_in_minor_unit).toBe(4900)
+})
+
+test('downloadOrderDocument()', async () => {
+  const rawMock = (Api.sendRawRequest = vi.fn())
+  rawMock.mockResolvedValueOnce(
+    new Response('%PDF-1.7', {
+      headers: { 'content-type': 'application/pdf' },
+    }),
+  )
+
+  const blob = await bookable.downloadOrderDocument(
+    'order-uuid',
+    'document-uuid',
+  )
+
+  expect(rawMock).toHaveBeenCalledTimes(1)
+  expect(rawMock).toHaveBeenCalledWith(
+    '/events/event-uuid/bookables/orders/order-uuid/documents/document-uuid',
+    { headers: { accept: 'application/pdf' } },
+  )
+  expect(await blob.text()).toBe('%PDF-1.7')
+})
+
+test('downloadOrderDocument() rejects with 409 while the PDF renders', async () => {
+  const response = new Response('{}', { status: 409 })
+  const rawMock = (Api.sendRawRequest = vi.fn())
+  rawMock.mockRejectedValueOnce(response)
+
+  await expect(
+    bookable.downloadOrderDocument('order-uuid', 'document-uuid'),
+  ).rejects.toBe(response)
+})
